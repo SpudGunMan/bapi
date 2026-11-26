@@ -1,0 +1,87 @@
+BAPP=4
+ID=PDNSoundModem
+Name='Packet Net SoundModem'
+Comment='Packet Network PDN SoundModem localhost:8107'
+VerLocal=0
+VerRemote=0
+W3='https://github.com/packet-net/pdn-soundmodem'
+Author='spud'
+NOTE='http://localhost:8107/'
+
+INSTALL(){
+    echo -e "INFORMATIONAL: downloading the latest pdn-soundmodem release"
+
+    local arch deb_name deb_file release_tag release_api sums_file expected
+    release_api="https://api.github.com/repos/packet-net/pdn-soundmodem/releases/latest"
+    release_tag=$(curl --fail --location --silent --show-error --max-time 30 \
+        "$release_api" | sed -n 's/.*"tag_name":[[:space:]]*"v\([^"]*\)".*/\1/p' | head -n 1)
+
+    if [ -z "$release_tag" ]; then
+        echo -e "ERROR: could not determine the latest pdn-soundmodem release" | tee -a "$BAP_ERROR_LOG"
+        return 1
+    fi
+
+    case "$(uname -m)" in
+        x86_64|amd64)
+            arch="amd64"
+            ;;
+        aarch64|arm64)
+            arch="arm64"
+            ;;
+        armv7l|armv6l|armhf)
+            arch="armhf"
+            ;;
+        *)
+            echo -e "ERROR: unsupported architecture: $(uname -m)" | tee -a "$BAP_ERROR_LOG"
+            return 1
+            ;;
+    esac
+
+    deb_name="pdn-soundmodem_${release_tag}_${arch}.deb"
+    deb_file="${BAPSRC}/$deb_name"
+    sums_file="${BAPSRC}/pdn-soundmodem-SHA256SUMS"
+    rm -f "$deb_file" "$sums_file"
+
+    cd "${BAPSRC}" || return 1
+    curl --fail --location --show-error --retry 3 --output "$sums_file" \
+        "https://github.com/packet-net/pdn-soundmodem/releases/download/v${release_tag}/SHA256SUMS" ||
+        return 1
+    curl --fail --location --show-error --retry 3 --output "$deb_file" \
+        "https://github.com/packet-net/pdn-soundmodem/releases/download/v${release_tag}/${deb_name}" ||
+        return 1
+
+    expected=$(awk -v name="$deb_name" '$2 == name { print $1 }' "$sums_file")
+    if [ -z "$expected" ] || [ "$(sha256sum "$deb_file" | awk '{ print $1 }')" != "$expected" ]; then
+        echo -e "ERROR: SHA-256 verification failed for $deb_name" | tee -a "$BAP_ERROR_LOG"
+        rm -f "$deb_file"
+        return 1
+    fi
+
+    sudo apt-get install -y "$deb_file" || return 1
+
+    if ! dpkg-query -W -f='${Status}' pdn-soundmodem 2>/dev/null |
+        grep -q "install ok installed"; then
+        echo -e "ERROR: pdn-soundmodem package installation failed" | tee -a "$BAP_ERROR_LOG"
+        return 1
+    fi
+}
+
+VERSION(){
+    if dpkg-query -W -f='${Status}' pdn-soundmodem 2>/dev/null | grep -q "install ok installed"; then
+        CURRENT=$(dpkg-query -W -f='${Version}' pdn-soundmodem 2>/dev/null)
+    else
+        CURRENT=NONE
+    fi
+
+    NEWVER=$(curl --fail --location --silent --show-error --max-time 20 \
+        "https://api.github.com/repos/packet-net/pdn-soundmodem/releases/latest" 2>/dev/null |
+        sed -n 's/.*"tag_name":[[:space:]]*"v\([^"]*\)".*/\1/p' | head -n 1)
+    if [ -z "$NEWVER" ]; then
+        NEWVER=NONE
+    fi
+}
+
+DEPENDS(){
+    NEEDED=''
+    #apt-gets will be checked on app-check
+}
