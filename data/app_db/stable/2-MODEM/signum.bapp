@@ -1,0 +1,48 @@
+BAPP=4
+ID=SIGNUM
+Name=SIGNUM
+Comment='P1/P2/P3 software modem'
+VerLocal=0
+VerRemote=0
+W3='https://github.com/jfrancis42/signum'
+Author='spud'
+NOTE='64-bit OS; Raspberry Pi 4 or newer'
+
+INSTALL(){
+    echo -e "INFORMATIONAL: Installing required packages"
+    sudo apt-get -y install g++ make pkg-config libasound2-dev libcap2-bin alsa-utils python3
+    # sudo apt-get -y install libssl-dev libzstd-dev
+    cd "${BAPSRC}"
+    rm -rf signum
+
+    git clone --depth 1 https://github.com/jfrancis42/signum
+    cd signum
+    # encryption is opt-in: libssl-dev libzstd-dev, then ./configure --enable-encryption
+    ./configure
+    make -j"$BAPCORE"
+    sudo make install
+}
+
+VERSION(){
+    if command -v signum >/dev/null 2>&1; then
+        CURRENT=$(signum --version 2>/dev/null | awk 'NR == 1 {print $2}')
+        if [ -z "$CURRENT" ]; then
+            CURRENT=NONE
+        fi
+    else
+        CURRENT=NONE
+    fi
+
+    NEWVER=$(curl --max-time 20 -fsSL https://api.github.com/repos/jfrancis42/signum/releases/latest 2>/dev/null |
+        sed -n 's/.*"tag_name": *"\\([^"]*\\)".*/\\1/p' | head -n 1)
+    if [ -z "$NEWVER" ]; then
+        NEWVER=UNKNOWN
+    fi
+}
+
+DEPENDS(){
+    NEEDED=""
+    if [ "$BAPARCH" != "64" ]; then
+        NEEDED="64BIT"
+    fi
+}
