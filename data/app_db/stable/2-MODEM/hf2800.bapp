@@ -1,0 +1,61 @@
+BAPP=4
+ID=HF2800
+Name=HF2800
+Comment='Open-HF-2800 Modem'
+VerLocal=0
+VerRemote=0
+W3='https://github.com/NT7S/open-hf-2800'
+Author='spud'
+NOTE=''
+
+INSTALL(){
+    echo -e "INFORMATIONAL: Installing required packages"
+    sudo apt-get update
+    sudo apt-get -y install build-essential cargo rustc curl ca-certificates python3 python3-venv python3-pip pkg-config \
+        libasound2-dev libudev-dev libx11-dev libxcb1-dev libxkbcommon-dev \
+        libwayland-dev libxcursor-dev libxrandr-dev libxi-dev
+
+    cd "${BAPSRC}"
+    rm -rf open-hf-2800
+
+    git clone --depth 1 https://github.com/NT7S/open-hf-2800 open-hf-2800 || return
+    cd open-hf-2800 || return
+
+    python3 -m venv venv || return
+    . venv/bin/activate || return
+    python -m pip install --upgrade pip setuptools wheel || return
+    python -m pip install -e . || return
+    ohf-daemon --list-audio
+
+    cd native || return
+    cargo build --release -p ohf-gui || return
+
+    cd "${BAPSRC}"
+    mv open-hf-2800 ~/
+
+}
+
+VERSION(){
+    if [ -f "${BAPSRC}/open-hf-2800/.venv/bin/python" ]; then
+        CURRENT=$("${BAPSRC}/open-hf-2800/.venv/bin/python" -c \
+            'import importlib.metadata; print(importlib.metadata.version("open-hf-2800"))' 2>/dev/null)
+        if [ -z "$CURRENT" ]; then
+            CURRENT=NONE
+        fi
+    else
+        CURRENT=NONE
+    fi
+
+    NEWVER=$(curl --max-time 20 -fsSL https://api.github.com/repos/NT7S/open-hf-2800/tags |
+        python3 -c 'import sys,json; data=json.load(sys.stdin); print(data[0]["name"] if data else "")' 2>/dev/null)
+    if [ -z "$NEWVER" ]; then
+        NEWVER=UNKNOWN
+    fi
+}
+
+DEPENDS(){
+    NEEDED=""
+    if [ "$BAPARCH" != "64" ]; then
+        NEEDED="64BIT"
+    fi
+}
